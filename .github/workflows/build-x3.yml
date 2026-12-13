@@ -1,0 +1,68 @@
+name: Build X3 firmware
+
+# Builds the miniAnki firmware for the Xteink X3 (and X4: one binary, `default`)
+# and attaches firmware.bin to the run as a downloadable artifact.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version string uses the commit
+
+      - name: Install Rust for the X3 chip (ESP32-C3)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: riscv32imc-unknown-none-elf
+
+      - name: Build the Anki scheduler (ankicore)
+        working-directory: ankicore
+        run: |
+          cargo rustc --release --features panic-handler \
+            --target riscv32imc-unknown-none-elf --crate-type staticlib
+          ls -la target/riscv32imc-unknown-none-elf/release/libankicore.a
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install PlatformIO (pioarduino 6.1.19)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pioarduino==6.1.19"
+          python -m pip install -r firmware/requirements.txt
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-x3-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+          restore-keys: pio-x3-${{ runner.os }}-
+
+      - name: Pin pioarduino inside the platform's own Python environment
+        working-directory: firmware
+        run: |
+          # Without this the platform installs a newer pioarduino in ~/.platformio/penv,
+          # which fights over tool-scons and fails with
+          # "No module named 'SCons.Tool.FortranCommon'" (pioarduino/platform-espressif32#529).
+          pio pkg install -e default
+          ~/.platformio/penv/bin/uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+          ~/.platformio/penv/bin/pio --version
+
+      - name: Build firmware
+        working-directory: firmware
+        run: pio run -e default
+
+      - name: Upload firmware.bin
+        uses: actions/upload-artifact@v4
+        with:
+          name: miniAnki-x3-firmware
+          path: firmware/.pio/build/default/firmware.bin
+          if-no-files-found: error

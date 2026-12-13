@@ -24,7 +24,15 @@ namespace {
 // Boards without PSRAM (X3, X4) keep the queues smaller.
 size_t maxQueue() { return anki::hasPsram() ? 2000 : 500; }
 constexpr uint8_t RATING_AGAIN = 1;
+constexpr uint8_t RATING_HARD = 2;
 constexpr uint8_t RATING_GOOD = 3;
+constexpr uint8_t RATING_EASY = 4;
+
+// The power key's short click opens the menu on button boards, unless the
+// user made it the sleep key (Settings > Controls).
+bool powerOpensMenu(const MappedInputManager& input) {
+  return SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::SLEEP && input.wasPowerSingleClick();
+}
 // Screens are laid out ahead only with this much internal RAM free, 16 KB above
 // what a layout needs: the screen to show always gets the rest.
 constexpr size_t AHEAD_FREE_HEAP = CARD_LAYOUT_MIN_FREE_HEAP + 16 * 1024;
@@ -1053,8 +1061,7 @@ bool AnkiReviewActivity::fillAhead() {
 
 // ---- answering -------------------------------------------------------------
 
-void AnkiReviewActivity::answer(const bool good) {
-  const uint8_t rating = good ? RATING_GOOD : RATING_AGAIN;
+void AnkiReviewActivity::answer(const uint8_t rating) {
   const AkTiming t = store_.timingNow();
   const int64_t answeredMs = store_.nowMs();
   const uint32_t takenMs = static_cast<uint32_t>(millis() - shownAtMs_);
@@ -1084,7 +1091,7 @@ void AnkiReviewActivity::answer(const bool good) {
   pending_.takenMs = takenMs;
   pending_.rl = rl;
   pending_.t = t;
-  pending_.mistake = !good;
+  pending_.mistake = rating == RATING_AGAIN;
   u.requeued = after.card.queue == 1 && after.card.due < t.next_day_at;
   if (u.requeued) {
     const Pending p{current_, after.card.due};
@@ -1416,10 +1423,13 @@ AnkiReviewActivity::Action AnkiReviewActivity::readAction() {
     buttonNavigator_.onPressAndContinuous({B::Up}, [&page] { page = Action::PrevPage; });
   }
   if (page != Action::None) return page;
-  if (mappedInput.wasReleased(B::Back)) return Action::Menu;
-  if (mappedInput.wasReleased(B::Confirm)) return Action::Undo;
-  if (mappedInput.wasReleased(B::Left)) return Action::Again;
-  if (mappedInput.wasReleased(B::Right)) return Action::Good;
+  // Button boards: the four front keys rate like Anki (Again, Hard, Good, Easy,
+  // left to right); the power key opens the menu (Undo, flag, delete, leave).
+  if (powerOpensMenu(mappedInput)) return Action::Menu;
+  if (mappedInput.wasReleased(B::Back)) return Action::Again;
+  if (mappedInput.wasReleased(B::Confirm)) return Action::Hard;
+  if (mappedInput.wasReleased(B::Left)) return Action::Good;
+  if (mappedInput.wasReleased(B::Right)) return Action::Easy;
   return Action::None;
 }
 
@@ -1465,7 +1475,9 @@ void AnkiReviewActivity::loop() {
     return;
   }
   const bool seen = subjectOnPanel();
-  if (!seen && (action == Action::Again || action == Action::Good || action == Action::Reveal)) return;
+  const bool rating =
+      action == Action::Again || action == Action::Hard || action == Action::Good || action == Action::Easy;
+  if (!seen && (rating || action == Action::Reveal)) return;
   // The screens change below: wait until render() has finished drawing them.
   RenderLock lock;
   // Every action (the menu too) sees the last answer, deletion or undo written.
@@ -1523,18 +1535,24 @@ void AnkiReviewActivity::loop() {
       break;
     }
     case Action::Again:
+    case Action::Hard:
     case Action::Good:
+    case Action::Easy:
+      if (!onCard() && (action == Action::Hard || action == Action::Easy)) return;  // no meaning on end screens
       if (!canRate()) {
-        leave();  // an end screen with nothing to practise: either key goes back to the deck list
+        leave();  // an end screen with nothing to practise: Again or Good goes back to the deck list
         return;
       }
       if (phase_ == Phase::Question) {
         reveal();
       } else if (phase_ == Phase::Answer) {
         if (practice_) {
-          answerPractice(action == Action::Good);
+          answerPractice(action != Action::Again);  // practice: only Again keeps the card in the round
         } else {
-          answer(action == Action::Good);
+          answer(action == Action::Again  ? RATING_AGAIN
+                 : action == Action::Hard ? RATING_HARD
+                 : action == Action::Good ? RATING_GOOD
+                                          : RATING_EASY);
         }
       } else if (action == Action::Good) {
         leave();  // practice round finished: Good goes back to the deck list
@@ -1589,7 +1607,7 @@ void AnkiReviewActivity::handleMenu() {
       return;
     }
   }
-  if (mappedInput.wasReleased(B::Back)) {
+  if (mappedInput.wasReleased(B::Back) || powerOpensMenu(mappedInput)) {
     menuOpen_ = false;
   } else if (mappedInput.wasReleased(B::Up) || mappedInput.wasReleased(B::Left)) {
     menuSel_ = (menuSel_ + n - 1) % n;
@@ -1828,20 +1846,23 @@ void AnkiReviewActivity::render(RenderLock&&) {
     return;
   }
   if (onCard() && !practice_ && !menuOpen_) {
-    // Next intervals sit centred above the Again/Good hints (each theme knows
-    // where it draws them); inside the hint box "Good 10m" would wrap.
+    // Next intervals sit centred above the Again/Hard/Good/Easy hints (each theme
+    // knows where it draws them); inside the hint box "Good 10m" would wrap.
     const auto orientation = renderer.getOrientation();
     renderer.setOrientation(GfxRenderer::Orientation::Portrait);
-    const auto labels = mappedInput.mapLabels("Menu", canUndo() ? "Undo" : "", "Again", "Good");
+    static constexpr const char* RATINGS[4] = {"Again", "Hard", "Good", "Easy"};
+    const auto labels = mappedInput.mapLabels(RATINGS[0], RATINGS[1], RATINGS[2], RATINGS[3]);
     const char* hintLabels[4] = {labels.btn1, labels.btn2, labels.btn3, labels.btn4};
     const int textY =
         renderer.getScreenHeight() - metrics.buttonHintsHeight - renderer.getLineHeight(UI_10_FONT_ID, 1.0f) - 4;
     for (int i = 0; i < 4; i++) {
-      const bool isAgain = hintLabels[i] && strcmp(hintLabels[i], "Again") == 0;
-      const bool isGood = hintLabels[i] && strcmp(hintLabels[i], "Good") == 0;
-      if (!isAgain && !isGood) continue;
+      int r = -1;  // rating shown on this key (intervals_ is Again, Hard, Good, Easy)
+      for (int k = 0; k < 4; k++) {
+        if (hintLabels[i] && strcmp(hintLabels[i], RATINGS[k]) == 0) r = k;
+      }
+      if (r < 0) continue;
       char iv[12];
-      anki::formatInterval(isAgain ? intervals_[0] : intervals_[2], iv, sizeof(iv));
+      anki::formatInterval(intervals_[r], iv, sizeof(iv));
       const int w = renderer.getTextWidth(UI_10_FONT_ID, iv);
       renderer.drawText(UI_10_FONT_ID, GUI.buttonHintCenterX(renderer, i, hintLabels[i]) - w / 2, textY, iv, true);
     }
@@ -1856,7 +1877,9 @@ void AnkiReviewActivity::render(RenderLock&&) {
     shown();
     return;
   }
-  const auto labels = mappedInput.mapLabels("Menu", canUndo() ? "Undo" : "", againHint, goodHint);
+  // Hard and Easy only rate a card; on end screens their keys do nothing.
+  const auto labels =
+      mappedInput.mapLabels(againHint, onCard() ? "Hard" : "", onCard() ? goodLabel : goodHint, onCard() ? "Easy" : "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   shown();
 }

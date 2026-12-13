@@ -53,24 +53,28 @@ Use the firmware and the add-on of the same release (the add-on checks it when i
 
 ### Studying on the reader
 
-The card screen has `Menu · Undo · Again · Good` at the bottom, with the next interval above Again and Good.
+On button readers (X3, X4, X4 Classic) the four bottom buttons rate the card like Anki, with the next
+interval above each one. The X4 Pro keeps `Menu · Undo · Again · Good` on screen.
 
 | Action | X4 Pro (touch) | X3, X4, X4 Classic (buttons) |
 |---|---|---|
-| Show the answer | Either side button, or tap the card | `Again` or `Good` button |
-| Again | Left side button, or tap `Again` | 3rd bottom button |
-| Good | Right side button, or tap `Good` | 4th bottom button |
-| Undo | Tap `Undo` | 2nd bottom button |
-| Menu (flag, delete note, leave the deck) | Tap `Menu` | 1st bottom button |
+| Show the answer | Either side button, or tap the card | Any bottom button |
+| Again | Left side button, or tap `Again` | 1st bottom button |
+| Hard | — | 2nd bottom button |
+| Good | Right side button, or tap `Good` | 3rd bottom button |
+| Easy | — | 4th bottom button |
+| Undo | Tap `Undo` | Power button (short press) > `Undo` |
+| Menu (undo, flag, delete note, leave the deck) | Tap `Menu` | Power button (short press); a long hold still sleeps |
 | Scroll a long card | Swipe up or down | Upper or lower side button |
 
-When there is nothing left to study, the `Again` and `Good` buttons both read `Exit` and go back to the deck list.
-`Menu` opens the menu (Undo, if there is something to undo, and leave the deck).
+When there is nothing left to study, `Again` and `Good` read `Exit` and go back to the deck list.
+The menu offers Undo, if there is something to undo, and leaving the deck. If `Settings > Controls` makes a short
+power press put the reader to sleep, it keeps doing that and the menu cannot be opened from the card screen.
 
 <p align="center"><img src="docs/media/buttons.gif" alt="Studying with buttons on the X4 Classic" width="260"></p>
 
 On button readers, use the side buttons to move through the deck list, `Confirm` opens one,
-`Left` opens the menu (connect to computer, card font and size, shuffle, delete a deck) and `Back` goes Home.
+`Left` or a short power press opens the menu (connect to computer, card font and size, shuffle, delete a deck) and `Back` goes Home.
 
 ### New and missed
 

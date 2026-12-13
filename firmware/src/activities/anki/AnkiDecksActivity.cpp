@@ -294,6 +294,12 @@ bool AnkiDecksActivity::handleCustomInput() {
     openMenu();  // pressed, not released: the list's own Left (previous row) acts on the press
     return true;
   }
+  // The power key's short click opens the menu too, as on the card screen.
+  if (!mappedInput.hasTouch() && SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::SLEEP &&
+      mappedInput.wasPowerSingleClick()) {
+    openMenu();
+    return true;
+  }
   const MenuButton b = menuButton();
   int col = -1;
   if (mappedInput.hasTouch() &&

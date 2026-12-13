@@ -17,9 +17,10 @@
 // Studies one deck of an Anki export. Answers are scheduled by ankicore
 // (Anki's own scheduler), written back to cards.bin and logged for the PC.
 //
-// Front buttons: Back = menu (continue, flag, delete note, undo, leave), Confirm =
-// undo the last answer or deletion, Left = Again, Right = Good. On the question side Again/Good show
-// the answer; on the answer side they rate it. Side buttons page long cards.
+// Front buttons (left to right): Again, Hard, Good, Easy, as in Anki. On the question
+// side any of them shows the answer; on the answer side they rate it. A short click of
+// the power key opens the menu (continue, flag, delete note, undo, leave); a long hold
+// still sleeps. Side buttons page long cards. (Touch boards keep Menu/Undo/Again/Good.)
 //
 // Practice mode (opened from the deck list) goes through "New and missed": today's
 // mistakes and new cards studied today (of a deck and its subdecks, or of all
@@ -44,7 +45,7 @@ class AnkiReviewActivity final : public Activity {
   enum class Phase { Question, Answer, Finished, PracticeDone, Error };
   enum class MenuItem : uint8_t { Continue, Flag, Delete, Undo, Leave };
   static constexpr size_t MAX_MENU_ITEMS = 5;
-  enum class Action : uint8_t { None, Menu, Leave, Undo, Again, Good, Reveal, NextPage, PrevPage };
+  enum class Action : uint8_t { None, Menu, Leave, Undo, Again, Hard, Good, Easy, Reveal, NextPage, PrevPage };
   // On-screen Menu / Undo / Again / Good buttons for touch boards, which draw
   // no button hints (portrait coordinates of the first box and the column step).
   struct TouchBar {
@@ -174,7 +175,7 @@ class AnkiReviewActivity final : public Activity {
   bool buried(const anki::CardRecord& rec) const;        // a sibling of a card answered today
   bool showCard(uint32_t index, const ScreenKey* resume = nullptr, bool revealed = false);
   void reveal();
-  void answer(bool good);
+  void answer(uint8_t rating);  // RATING_AGAIN..RATING_EASY (1-4)
   void moveOn();
   void answerPractice(bool good);
   void startPractice();
