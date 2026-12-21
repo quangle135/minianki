@@ -1,0 +1,14 @@
+# The bridge image needs only ankicore, tools/hostlib, addon/x4proanki and bridge.
+*
+!ankicore/Cargo.toml
+!ankicore/Cargo.lock
+!ankicore/src
+!ankicore/include
+!tools/hostlib/Cargo.toml
+!tools/hostlib/Cargo.lock
+!tools/hostlib/src
+!addon/x4proanki
+addon/x4proanki/libankicore_host.*
+addon/x4proanki/__pycache__
+!bridge/minianki_bridge
+bridge/minianki_bridge/__pycache__

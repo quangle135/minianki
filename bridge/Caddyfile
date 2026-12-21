@@ -1,0 +1,16 @@
+{$BRIDGE_DOMAIN} {
+	# The reader's first sync can upload a few MB and fetch many files.
+	request_body {
+		max_size 32MB
+	}
+	reverse_proxy bridge:8080 {
+		transport http {
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+	log {
+		output stdout
+		format console
+	}
+}

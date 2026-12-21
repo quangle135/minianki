@@ -1,0 +1,35 @@
+# The bridge and Caddy (HTTPS with a free Let's Encrypt certificate).
+# In bridge/.env:  BRIDGE_DOMAIN=yourname.duckdns.org
+#   docker compose up -d --build
+services:
+  bridge:
+    build:
+      context: ..
+      dockerfile: bridge/Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    # Not published: only Caddy reaches it.
+    expose: ["8080"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      BRIDGE_DOMAIN: ${BRIDGE_DOMAIN:?set BRIDGE_DOMAIN in bridge/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [bridge]
+
+volumes:
+  caddy_data:
+  caddy_config:
