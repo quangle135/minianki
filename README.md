@@ -14,6 +14,8 @@ you had done them there.
 
 - **Your own decks.** Pick decks in Anki; the cards, images and review schedule come with them.
 - **Works offline.** You only need Wi-Fi or a USB cable to sync.
+- **Sync without a computer (new, X3).** With your own small [bridge server](bridge/README.md), the reader syncs
+  with AnkiWeb over Wi-Fi. See [Sync with AnkiWeb](#sync-with-ankiweb-no-computer).
 - **Anki's own scheduler.** The Anki 26.09.5 scheduler (including FSRS 6.6.2) runs on the reader.
   Intervals are checked against Anki's engine, and daily limits and card order follow Anki's rules.
 - **Safe sync.** Your collection is backed up first, then your reviews are merged with the same rules as Anki's sync.
@@ -51,6 +53,25 @@ Use the firmware and the add-on of the same release (the add-on checks it when i
    the SD card folder. Check the decks you want on the reader and press `Sync`.
 3. Study on the reader. Sync again whenever you like.
 
+### Sync with AnkiWeb, no computer
+
+The reader can also sync through AnkiWeb, so its reviews reach your phone and desktop, and their changes reach the reader.
+It goes through a bridge: a small server that you run for yourself, for example on a free cloud server.
+
+1. Set up the bridge once, choose your decks there, and put its `minianki-bridge.txt` in the top folder of the SD
+   card. [bridge/README.md](bridge/README.md) has every step.
+2. On the reader, open `miniAnki` > `Menu` > `Sync with AnkiWeb`. `Stop` ends a sync early; your reviews are kept,
+   and the next sync finishes it. The decks may stay locked until then.
+
+Before you use it:
+
+- AnkiWeb's terms allow only Anki's own apps to sync. The bridge uses Anki's own library but is not one of those
+  apps, so there is a small risk to your account.
+- It is new, and has so far been tested only in the X3 simulator with Anki's own sync server in place of AnkiWeb.
+  Export a backup from Anki before the first sync.
+- It needs firmware built from this branch: open the latest `Build X3 firmware` run under
+  [Actions](../../actions), and download `miniAnki-x3-firmware`. Releases do not have it yet.
+
 ### Studying on the reader
 
 On button readers (X3, X4, X4 Classic) the four bottom buttons rate the card like Anki, with the next
@@ -74,13 +95,14 @@ power press put the reader to sleep, it keeps doing that and the menu cannot be 
 <p align="center"><img src="docs/media/buttons.gif" alt="Studying with buttons on the X4 Classic" width="260"></p>
 
 On button readers, use the side buttons to move through the deck list, `Confirm` opens one,
-`Left` or a short power press opens the menu (connect to computer, card font and size, shuffle, delete a deck) and `Back` goes Home.
+`Left` or a short power press opens the menu (sync with AnkiWeb, connect to computer, card font and size, shuffle,
+delete a deck) and `Back` goes Home.
 
 ### New and missed
 
 `New and missed` on the deck list lets you go over today's cards again: the ones you answered Again and the new
 cards you studied today, including those studied in Anki before the sync. Practicing here does not change any card's schedule.
-Again keeps a card in the round, Good removes it, and Undo reverses either. If you leave partway through, you
+Again keeps a card in the round, Good (or Hard or Easy) removes it, and Undo reverses either. If you leave partway through, you
 continue with the remaining cards next time. Turn on `Menu > Shuffle new & missed` to shuffle the order each round.
 
 ## Limitations
@@ -93,7 +115,8 @@ continue with the remaining cards next time. Turn on `Menu > Shuffle new & misse
 
 ## Build
 
-See [docs/BUILD.md](docs/BUILD.md).
+See [docs/BUILD.md](docs/BUILD.md). GitHub Actions also builds the X3 firmware on every push
+([build-x3.yml](.github/workflows/build-x3.yml)).
 
 ## Credits and license
 

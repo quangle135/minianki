@@ -11,7 +11,7 @@
 
 // Deck list of an Anki export (opened from the /Anki.x3anki launcher file).
 // Rows: the deck tree with today's new/learning/review counts, then New and
-// mistakes to practise. The Menu holds Connect to computer, the card font (deck
+// mistakes to practise. The Menu holds Sync with AnkiWeb, Connect to computer, the card font (deck
 // or reader font) and size, Shuffle new & missed, and Delete deck (pick a
 // deck, then confirm): a box below the list on touch boards, the Left key on
 // button-only boards (X3, X4, X4C). The card font is active for this screen
@@ -32,6 +32,7 @@ class AnkiDecksActivity final : public UiListActivity {
   bool handleCustomInput() override;
   void drawFooter() override;
   void openMenu();
+  void syncWithAnkiWeb();
   void chooseDeckToDelete();
   void confirmDelete(size_t deck);
   struct MenuButton {

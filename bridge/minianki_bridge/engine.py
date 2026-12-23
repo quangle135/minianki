@@ -22,7 +22,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from x4proanki import backup, checks, exporter, merger, readerdecks, readerstate
+from x4proanki import backup, checks, exporter, fmt, merger, readerdecks, readerstate
 
 from . import ankiweb, planner
 from .settings import Settings, folders
@@ -70,7 +70,7 @@ def _deck_ids(col, names: list[str]) -> list[int]:
     return out
 
 
-def choose_decks(col, root: str, rd: readerdecks.ReaderDecks, s: Settings, save_settings) -> None:
+def choose_decks(col, root: str, rd: readerdecks.ReaderDecks, s: Settings, save_settings) -> str | None:
     """The settings' decks are the reader's; a deck deleted on the reader (its log's X
     lines, already applied to `rd`) is also taken out of the settings."""
     names = {did: col.decks.name(did) for did in readerdecks._names(col)}
@@ -87,17 +87,21 @@ def choose_decks(col, root: str, rd: readerdecks.ReaderDecks, s: Settings, save_
         if kept != s.decks:
             s.decks = kept
             save_settings(s)
+            if not kept:
+                return None  # every deck was deleted on the reader: it gets an export without decks
     wanted = _deck_ids(col, s.decks)
     if not wanted and not rd.roots:
-        raise SyncStopped("No decks are set for the reader: add some with `minianki-bridge decks add NAME`.")
+        # Nothing to put on the reader; its log (if any) is still merged.
+        return "no decks are set on the bridge (its decks add command)"
     if not s.decks:
-        return  # no list in the settings: the reader keeps what it has
+        return None  # no list in the settings: the reader keeps what it has
     for did in wanted:
         if did not in rd.roots:
             readerdecks.add(col, rd, did)
     for did in list(rd.roots):
         if did not in wanted:
             readerdecks.remove(col, rd, did)
+    return None
 
 
 def run(d: str, s: Settings, snap: planner.Snapshot, save_settings, progress=lambda _t: None) -> Result:
@@ -127,10 +131,14 @@ def run(d: str, s: Settings, snap: planner.Snapshot, save_settings, progress=lam
                     rd = readerdecks.ReaderDecks()  # an unfinished transfer with nothing waiting: write anew
                 else:
                     raise SyncStopped(str(e)) from e
+            if rd.other_collection and _adopt_collection_id(col, root):
+                rd = readerdecks.read(col, root, [])
             if rd.other_collection:
                 raise SyncStopped("The reader holds decks of another Anki collection. Sync it from the computer "
                                   "that sent them (or clear its /anki folder) first.")
-            choose_decks(col, root, rd, s, save_settings)
+            deck_note = choose_decks(col, root, rd, s, save_settings)
+            if deck_note:
+                notes.append(deck_note)
             try:
                 _n, readd = merger.missing_reviews(col, state_dir)
             except Exception:  # noqa: BLE001 — the kept logs are only a safety net
@@ -155,17 +163,37 @@ def run(d: str, s: Settings, snap: planner.Snapshot, save_settings, progress=lam
                 res.exported, res.converted = True, exp.converted
             else:
                 exporter.finish_sync(root)
-            if rep.reviews or rep.notes_deleted or rep.flags:
-                progress("Sending the reviews to AnkiWeb...")
-                try:
-                    ankiweb.sync(col, d, progress, media=False)
-                except ankiweb.AnkiWebError as e:
-                    notes.append(f"AnkiWeb gets these reviews next sync ({e})")
+            # Always: besides the reviews, the export may have changed the collection (its
+            # miniAnki collection id, unburied cards), and a change left here can be
+            # replaced by another device's before it reaches AnkiWeb.
+            progress("Sending the changes to AnkiWeb...")
+            try:
+                ankiweb.sync(col, d, progress, media=False)
+            except ankiweb.AnkiWebError as e:
+                notes.append(f"AnkiWeb gets these changes next sync ({e})")
             res.plan = planner.make_plan(dev, root, d)
             res.notes = notes
             return res
         finally:
             col.close()
+
+
+def _adopt_collection_id(col, root: str) -> bool:
+    """The collection lost its miniAnki id (set by the bridge's first export, then
+    replaced by another device's settings before it reached AnkiWeb) while the reader
+    holds this collection's decks (every deck id there is in it): takes the reader's id
+    back. Never when the collection has an id of its own."""
+    if fmt.collection_id(col):
+        return False
+    try:
+        export = readerstate.reader_export(root) or {}
+    except (OSError, ValueError):
+        return False
+    ids = [d.get("id") for d in export.get("decks", [])]
+    if not export.get("collection") or not ids or not all(col.decks.get(i, default=False) for i in ids):
+        return False
+    col.set_config(fmt.COLLECTION_ID_KEY, export["collection"])
+    return True
 
 
 def _backup(col, d: str, s: Settings) -> None:

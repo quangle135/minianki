@@ -1,4 +1,8 @@
 {$BRIDGE_DOMAIN} {
+	# An RSA certificate: its chain ends at ISRG Root X1, the one root the reader trusts.
+	tls {
+		key_type rsa2048
+	}
 	# The reader's first sync can upload a few MB and fetch many files.
 	request_body {
 		max_size 32MB

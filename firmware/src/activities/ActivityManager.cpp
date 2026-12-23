@@ -17,6 +17,7 @@
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
 #include "activities/anki/AnkiDecksActivity.h"
+#include "activities/anki/AnkiSyncActivity.h"
 #include "anki/AnkiHooks.h"
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
@@ -298,6 +299,16 @@ void ActivityManager::goToAnki() {
   // The decks screen opens without an export too: it offers to receive one.
   anki::ensureLauncher();
   goToReader(anki::LAUNCHER_PATH);
+}
+
+void ActivityManager::goToAnkiSync() {
+  auto activity = makeUniqueNoThrow<AnkiSyncActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: Anki sync activity");
+    goToAnki();
+    return;
+  }
+  replaceActivity(std::move(activity));
 }
 
 void ActivityManager::goToJoinNetwork() {

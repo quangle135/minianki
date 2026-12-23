@@ -53,7 +53,7 @@ def load_raw(data_dir: str) -> dict:
 def load_auth(data_dir: str) -> SyncAuth:
     raw = load_raw(data_dir)
     if not raw.get("hkey"):
-        raise AnkiWebError("The bridge is not signed in to AnkiWeb: run `minianki-bridge login` on the server.")
+        raise AnkiWebError("The bridge is not signed in to AnkiWeb: run its login command on the server.")
     auth = SyncAuth(hkey=raw["hkey"])
     if raw.get("endpoint"):
         auth.endpoint = raw["endpoint"]

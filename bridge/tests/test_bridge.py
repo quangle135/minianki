@@ -72,10 +72,13 @@ class SimReader:
         anki = os.path.join(self.sd, "anki")
         parts = []
         if os.path.isdir(anki):
-            lines = []
-            for n in sorted(os.listdir(anki)):
-                p = os.path.join(anki, n)
-                lines.append(f"{n}\t{'d' if os.path.isdir(p) else 'f'}\t{0 if os.path.isdir(p) else os.path.getsize(p)}")
+            lines = []  # everything under /anki, as the firmware lists it
+            for dp, dirs, fs in os.walk(anki):
+                rel = os.path.relpath(dp, anki)
+                for n in sorted(dirs):
+                    lines.append(f"{n if rel == '.' else rel + '/' + n}\td\t0")
+                for n in sorted(fs):
+                    lines.append(f"{n if rel == '.' else rel + '/' + n}\tf\t{os.path.getsize(os.path.join(dp, n))}")
             parts.append(("listing", "".join(x + "\n" for x in lines).encode()))
             for n in ("export.json", "sending.json", "state.json", "reviews.log"):
                 p = os.path.join(anki, n)
@@ -110,7 +113,8 @@ class SimReader:
                 j += 1
                 names = []
                 if f[0] == "K":
-                    names, j = lines[j:j + int(f[2])], j + int(f[2])
+                    names = self._req("GET", f"/api/plan/{self.plan}/file/{i}").decode().splitlines()
+                    assert len(names) == int(f[2])
                 self.apply(i, f, names)
                 i += 1
                 self.done = i
@@ -232,6 +236,16 @@ def main() -> int:
         check(any(p.endswith(".pxc") for p in reader_tree(sd)), "card images reached the reader")
         check(os.path.isdir(os.path.join(sd, ".fonts")), "the card font reached the reader")
 
+        # 1b. A desktop change before the bridge's next sync (its first export's settings were
+        # not on AnkiWeb yet) must not make the reader's decks look like another collection's.
+        n0 = desk.db.scalar("select id from notes limit 1")
+        n0n = desk.get_note(n0)
+        n0n.fields[-1] += " "
+        desk.update_note(n0n)
+        desktop_sync(desk, srv)
+        st = rd.sync()
+        check(st["state"] == "done", "a desktop change right after the first sync is fine", st)
+
         # 2. A sync with nothing new changes nothing.
         before = reader_tree(sd)
         st = rd.sync()
@@ -312,6 +326,51 @@ def main() -> int:
         st = rd.sync()
         check("Science" not in [x["name"] for x in json.load(open(os.path.join(sd, "anki", "export.json")))["decks"]],
               "the deleted deck does not come back")
+        # 8. A power cut at every step, the reader having saved its progress only every
+        # 8 steps (as the firmware does): each next sync finishes, and the bridge keeps its copy.
+        knid = desk.db.scalar("select n.id from notes n join cards c on c.nid = n.id join decks d on d.id = c.did "
+                              "where d.name like '한국어%' limit 1")
+        note = desk.get_note(knid)
+        k = 1
+        while True:
+            note.fields[0] = note.fields[0] + f" p{k}"
+            desk.update_note(note)
+            desktop_sync(desk, srv)
+            try:
+                rd.sync(stop_after=k, report=False)
+                break  # the plan was shorter than k: every cut point was tried
+            except Cut:
+                pass
+            rd.done = (rd.done // 8) * 8
+            st = rd.sync()
+            ok_k = st["state"] == "done" and not same(sd, root) and any(p.endswith("/cards.bin") for p in tree(root))
+            check(ok_k, f"a power cut after {k} steps (progress saved every 8) is finished next sync",
+                  (st, same(sd, root), sorted(tree(root))[:5]))
+            k += 1
+
+        # 9. The bridge loses its list of what the reader holds: images already there are not sent again.
+        os.remove(os.path.join(root, "wifi-manifest.json"))
+        note.fields[0] = note.fields[0] + " again2"
+        desk.update_note(note)
+        desktop_sync(desk, srv)
+        st = rd.sync()
+        steps = planner.load_plan(d, st["plan"])["steps"]
+        images = [x for x in steps if x[0] == "P" and x[1].endswith((".png", ".pxc"))]
+        check(st["state"] == "done" and not images and not same(sd, root),
+              "images the reader has are not sent again", (st, [x[1] for x in images], same(sd, root)))
+
+        # 10. Every deck deleted on the reader: the sync goes on, and the reader has no decks.
+        exp = json.load(open(os.path.join(sd, "anki", "export.json")))
+        with open(os.path.join(sd, "anki", "reviews.log"), "a") as fh:
+            for di in range(len(exp["decks"])):
+                fh.write(f"X,{exp['export_id']},{9100 + di},{di},{int(time.time() * 1000)}\n")
+        st = rd.sync()
+        left = [x["name"] for x in json.load(open(os.path.join(sd, "anki", "export.json")))["decks"]]
+        check(st["state"] == "done" and settings.load(d).decks == [] and not left,
+              "deleting every deck on the reader leaves it without decks", (st, settings.load(d).decks, left))
+        st = rd.sync()
+        check(st["state"] == "done", "and the next sync still works", st)
+
         httpd.shutdown()
         desk.close()
     finally:
@@ -322,4 +381,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    # Qt (fonts and images, drawn in the server's threads) can crash while Python shuts
+    # down after the result is printed; the result is the exit code.
+    os._exit(code)

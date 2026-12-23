@@ -29,6 +29,7 @@ class Settings:
     keep_reader_backups: int = 10
     keep_collection_backups: int = 20
     token_sha256: str = ""
+    public_url: str = ""  # https://<your domain>: written into the reader's minianki-bridge.txt
     max_upload_mb: int = 16
 
 

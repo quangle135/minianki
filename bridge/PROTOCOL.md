@@ -1,9 +1,10 @@
 # Reader ↔ bridge protocol
 
 Plain HTTPS; every request but `/healthz` carries `Authorization: Bearer <token>` (made
-on the server with `minianki-bridge token`). Answers are text: one `key<TAB>value` per
+on the server with the bridge's `token` command). Answers are text: one `key<TAB>value` per
 line, or, for plan steps, the step lines below. An error answer is any status other
-than 200 with a line `error<TAB><message for the reader's screen>`.
+than 200 with a line `error<TAB><message for the reader's screen>` (`message<TAB>...` from
+`/api/job`).
 
 ## 1. Start a sync: `POST /api/sync`
 
@@ -18,11 +19,12 @@ Headers:
 
 Body: parts, each `<name>\t<size>\n` followed by `<size>` bytes, with no separator:
 
-- `listing`: one line per entry of `/anki`: `<name>\t<d|f>\t<size>` (no part: the reader has no `/anki`)
+- `listing`: one line per file and folder anywhere under `/anki`: `<path from /anki>\t<d|f>\t<size>`
+  (no part: the reader has no `/anki`). The bridge does not send an image the reader already has.
 - `export.json`, `sending.json`, `state.json`, `reviews.log`: those files of `/anki`, when they exist
 
-The reader keeps `X-Minianki-Plan`/`Done` in `/.minianki/bridge-progress` (outside
-`/anki`, which plans clean), updated as it goes, so that a sync cut by a power loss
+The reader keeps `X-Minianki-Plan`/`Done` in `/.crosspoint/anki-bridge-progress`
+(outside `/anki`, which plans clean), updated as it goes, so that a sync cut by a power loss
 is reported on the next one.
 
 Answer: `job\t<id>`.
@@ -32,7 +34,7 @@ Answer: `job\t<id>`.
 `state\trunning` and `step\t<what the bridge is doing>`, until `state\tdone` with
 `plan\t<plan id>`, `count\t<number of steps>` and `summary\t<one line>`, or
 `state\terror` with `message\t<why>` (nothing changes on the reader: show it).
-Poll every 2 s; a sync with AnkiWeb, merging and converting takes from seconds to a
+Poll every 2 s, for 20 minutes at most; a sync with AnkiWeb, merging and converting takes from seconds to a
 few minutes (the first one longer: it downloads the collection and its images).
 
 ## 3. Carry out the plan, in order
@@ -46,10 +48,9 @@ are absolute on the SD card. Steps:
 | `D\t<path>` | delete the file (missing is fine) |
 | `M\t<path>` | make the folder (existing is fine) |
 | `R\t<path>` | delete the folder with everything in it (missing is fine) |
-| `K\t<folder>\t<n>` + n lines of names | in `<folder>`, delete every file and folder whose name is not listed (missing folder is fine) |
+| `K\t<folder>\t<n>` | `GET /api/plan/<plan>/file/<step number>` (n names, one per line); in `<folder>`, delete every file and folder whose name is not listed (missing folder is fine) |
 
-The step number is its position in the whole plan (from 0); a `K` step with its name
-lines is one step. After each step, write the number of finished steps to the progress
+The step number is its position in the whole plan (from 0). After each step (or every few), write the number of finished steps to the progress
 file. Reporting fewer steps than were done is safe (the bridge sends those again);
 reporting more is not. When all are done: `POST /api/plan/<plan>/done` with the body
 `<count>`.
@@ -65,6 +66,6 @@ sends the rest in a new plan.
 
 ## Other
 
-- `GET /api/ping`: `ok\t1`, `ankiweb\t<1 if signed in>`, `decks\t<number set>`. For the
-  reader's "Test connection".
+- `GET /api/ping`: `ok\t1`, `ankiweb\t<1 if signed in>`, `decks\t<number set>`. To check a
+  token by hand; the reader does not use it.
 - `GET /healthz`: `ok` (no token).

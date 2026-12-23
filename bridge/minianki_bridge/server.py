@@ -87,6 +87,8 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def _body(self, s: settings.Settings) -> bytes | None:
+        if self.headers.get("Content-Length") is None and self.headers.get("Transfer-Encoding") is None:
+            return b""  # a reader with nothing to send (no /anki yet): some clients send no length then
         try:
             n = int(self.headers.get("Content-Length", ""))
         except ValueError:
@@ -145,6 +147,8 @@ class Handler(BaseHTTPRequestHandler):
                 step = plan["steps"][int(parts[4])]
             except (ValueError, IndexError):
                 return self._send(404, "error\tNo such step.\n")
+            if step[0] == "K":  # a K step's names, one per line
+                return self._send(200, "".join(n + "\n" for n in step[2]))
             if step[0] != "P" or not os.path.isfile(step[3]) or os.path.getsize(step[3]) != step[2]:
                 return self._send(410, "error\tThis transfer's files changed: sync again.\n")
             with open(step[3], "rb") as f:

@@ -88,6 +88,7 @@ class ActivityManager {
   // File Transfer opened from the Anki decks: leaving it (Wi-Fi or USB drive) reopens the decks.
   void goToFileTransferFromAnki();
   void goToAnki();
+  void goToAnkiSync();     // miniAnki: Sync with AnkiWeb (after silentRestartToAnkiSync)
   void goToJoinNetwork();  // File Transfer straight into Join Network (post heap-defrag reboot)
   void goToUsbDrive(bool returnToAnki = false);
   // openSection jumps straight into one group (End = the section list).

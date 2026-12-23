@@ -15,6 +15,9 @@ void silentRestartToSettings();  // settings screen
 // no-op on touch boards (a soft reset would cycle their externally-powered
 // rails); the caller then proceeds without a reboot.
 void silentRestartToJoinNetwork();
+// miniAnki: reboot into Sync with AnkiWeb on a fresh heap. False (no reboot) on touch
+// boards and while going to sleep; the caller then opens the sync screen itself.
+bool silentRestartToAnkiSync();
 
 // Reboots immediately after an activity releases exclusive raw storage. The
 // RTC target ensures setup() lands on Home instead of resuming a reader.

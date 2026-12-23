@@ -133,7 +133,8 @@ constexpr uint32_t SILENT_REBOOT_TARGET_HOME = 0;
 constexpr uint32_t SILENT_REBOOT_TARGET_READER = 1;
 constexpr uint32_t SILENT_REBOOT_TARGET_SETTINGS = 2;
 constexpr uint32_t SILENT_REBOOT_TARGET_JOIN_NETWORK = 3;
-constexpr uint32_t SILENT_REBOOT_TARGET_MAX = SILENT_REBOOT_TARGET_JOIN_NETWORK;
+constexpr uint32_t SILENT_REBOOT_TARGET_ANKI_SYNC = 4;  // miniAnki: Sync with AnkiWeb on a fresh heap
+constexpr uint32_t SILENT_REBOOT_TARGET_MAX = SILENT_REBOOT_TARGET_ANKI_SYNC;
 constexpr uint32_t SILENT_REBOOT_LIGHT_ON = 1U << 0;
 constexpr uint32_t SILENT_REBOOT_SUPPRESS_POWER = 1U << 1;
 
@@ -214,6 +215,19 @@ void silentRestartToJoinNetwork() {
   GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
   delay(50);
   ESP.restart();
+}
+
+bool silentRestartToAnkiSync() {
+  if (deepSleepInProgress) return false;
+#if FREEINK_CAP_TOUCH
+  if (BoardConfig::hasTouch()) return false;  // as silentRestartToJoinNetwork: no soft reset on touch boards
+#endif
+  armSilentReboot(SILENT_REBOOT_TARGET_ANKI_SYNC);
+  LOG_DBG("MAIN", "Silent restart (target=anki-sync)");
+  GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+  delay(50);
+  ESP.restart();
+  return false;  // the simulator's restart returns: open the sync screen without one
 }
 
 static void restartAfterStorageHandoffTo(const uint32_t target) {
@@ -946,6 +960,8 @@ void setup() {
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_READER &&
              !APP_STATE.openEpubPath.empty()) {
     activityManager.goToReader(APP_STATE.openEpubPath);
+  } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_ANKI_SYNC) {
+    activityManager.goToAnkiSync();
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_JOIN_NETWORK) {
     // Rebooted on the way *into* File Transfer > Join Network for a fresh heap;
     // resume that flow directly instead of landing on home.

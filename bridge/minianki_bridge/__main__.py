@@ -5,7 +5,8 @@
     minianki-bridge decks                  the decks set for the reader, and all your decks
     minianki-bridge decks add NAME...      put decks (with their subdecks) on the reader
     minianki-bridge decks remove NAME...   take decks off the reader
-    minianki-bridge token                  make a new reader token (the old one stops working)
+    minianki-bridge token --url URL        make a new reader token (the old one stops working) and the
+                                           reader's minianki-bridge.txt (in the data folder)
     minianki-bridge serve [--port 8080]    run the service
 """
 
@@ -35,7 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     dk = sub.add_parser("decks")
     dk.add_argument("action", nargs="?", choices=["add", "remove"])
     dk.add_argument("names", nargs="*")
-    sub.add_parser("token")
+    tk = sub.add_parser("token")
+    tk.add_argument("--url", default="", help="the bridge's public address, https://<your domain>")
     sv = sub.add_parser("serve")
     sv.add_argument("--host", default=os.environ.get("MINIANKI_BRIDGE_HOST", "127.0.0.1"))
     sv.add_argument("--port", type=int, default=int(os.environ.get("MINIANKI_BRIDGE_PORT", "8080")))
@@ -54,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         finally:
             col.close()
-        print("Signed in. Next: `minianki-bridge pull`, then `minianki-bridge decks add NAME`.")
+        print("Signed in. Next: the pull command, then decks add NAME.")
         return 0
 
     if a.cmd == "pull":
@@ -76,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
             if a.action:
                 for n in a.names:
                     if a.action == "add" and n not in names:
-                        print(f"No deck named '{n}'. Run `minianki-bridge pull` first if it is new.",
+                        print(f"No deck named '{n}'. Run the pull command first if it is new.",
                               file=sys.stderr)
                         return 1
                 if a.action == "add":
@@ -94,15 +96,26 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if a.cmd == "token":
+        url = (a.url or s.public_url).rstrip("/")
+        if not url.startswith("https://"):
+            print("Give the bridge's address: token --url https://<your domain>", file=sys.stderr)
+            return 1
+        s.public_url = url
         token = settings.new_token(s)
         settings.save(s, d)
-        print("Reader token (enter it on the reader once; it is not shown again):\n\n  " + token + "\n")
+        text = f"url={url}\ntoken={token}\n"
+        path = os.path.join(d, "minianki-bridge.txt")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        print("Put a file named minianki-bridge.txt in the top folder of the reader's SD card (the reader\nmoves it into its settings on the next Sync with AnkiWeb), with:\n\n"
+              + text + f"\n(Also saved as {path}. The old token, if any, no longer works.)")
         return 0
 
     if a.cmd == "serve":
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
         if not s.token_sha256:
-            print("No reader token yet: run `minianki-bridge token` first.", file=sys.stderr)
+            print("No reader token yet: run the token command first.", file=sys.stderr)
             return 1
         server.serve(d, a.host, a.port)
         return 0

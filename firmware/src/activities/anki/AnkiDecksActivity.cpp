@@ -12,6 +12,7 @@
 #include "I18n.h"
 #include "ReaderFontSizes.h"
 #include "SdCardFontSystem.h"
+#include "SilentRestart.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -94,7 +95,7 @@ void AnkiDecksActivity::refreshCounts() {
   for (size_t i = 0; i < decks.size(); i++) {
     if (!store_->hidden(i)) deckRows_.push_back(i);
   }
-  if (deckRows_.empty()) notice("No decks: add them with Sync on the computer.");
+  if (deckRows_.empty()) notice("No decks: Menu > Sync with AnkiWeb, or Sync on the computer.");
   // Tree: the export lists a parent before its subdecks. Each row shows the
   // name below its nearest listed parent, indented by depth.
   std::vector<uint8_t> depth(decks.size(), 0);
@@ -204,24 +205,33 @@ void AnkiDecksActivity::openMenu() {
   snprintf(mode, sizeof(mode), "Card font: %s", fontMode_ == anki::CardFontMode::Deck ? "Deck" : "System");
   snprintf(size, sizeof(size), "Card text size: %upt", static_cast<unsigned>(fontPt_));
   const char* shuffle = shuffle_ ? "Shuffle new & missed: On" : "Shuffle new & missed: Off";
-  const char* options[] = {"Connect to computer", mode, size, shuffle, "Delete deck"};
-  const int count = deckRows_.empty() ? 4 : 5;
+  const char* options[] = {"Sync with AnkiWeb", "Connect to computer", mode, size, shuffle, "Delete deck"};
+  const int count = deckRows_.empty() ? 5 : 6;
   menu_.show("Menu", options, count, 0, [this](const int idx) {
     if (idx == 0) {
-      activityManager.goToFileTransferFromAnki();
+      syncWithAnkiWeb();
+      return;
     } else if (idx == 1) {
-      toggleFontMode();
+      activityManager.goToFileTransferFromAnki();
     } else if (idx == 2) {
-      cycleFontSize();
+      toggleFontMode();
     } else if (idx == 3) {
+      cycleFontSize();
+    } else if (idx == 4) {
       shuffle_ = !shuffle_;
       anki::Store::setPracticeShuffle(shuffle_);
-    } else if (idx == 4) {
+    } else if (idx == 5) {
       chooseDeckToDelete();
     }
     requestUpdate();
   });
   requestUpdate();
+}
+
+void AnkiDecksActivity::syncWithAnkiWeb() {
+  // The sync screen opens on a fresh heap (no decks loaded) and restarts back here.
+  anki::returnToDecksAfterRestart();
+  if (!silentRestartToAnkiSync()) activityManager.goToAnkiSync();
 }
 
 void AnkiDecksActivity::chooseDeckToDelete() {

@@ -35,19 +35,20 @@ class SnapshotError(ValueError):
 class Snapshot:
     """What the reader uploaded at the start of a sync."""
     files: dict[str, bytes] = field(default_factory=dict)  # name in /anki -> content
-    listing: dict[str, dict] | None = None  # /anki entries (None: the reader has no /anki)
+    listing: dict[str, dict[str, dict]] | None = None  # folder ("/anki", "/anki/decks/1") -> its entries
+    # (None: the reader has no /anki)
     version: str | None = None  # its firmware version
     clock: float | None = None  # its clock less the bridge's (seconds)
     plan: str = ""  # the last plan it was given
     done: int = 0  # how many steps of that plan it finished
 
 
-def parse_upload(body: bytes) -> tuple[dict[str, bytes], dict[str, dict] | None]:
+def parse_upload(body: bytes) -> tuple[dict[str, bytes], dict[str, dict[str, dict]] | None]:
     """The sync request body: parts of `<name>\\t<size>\\n` then <size> bytes.
-    The part `listing` (one line per /anki entry: `<name>\\t<d|f>\\t<size>`; absent: no
-    /anki on the reader) is the listing, every other part a file of /anki."""
+    The part `listing` (one line per entry anywhere under /anki: `<path from /anki>\\t<d|f>\\t<size>`;
+    absent: no /anki on the reader) is the listing, every other part a file of /anki."""
     files: dict[str, bytes] = {}
-    listing: dict[str, dict] | None = None
+    listing: dict[str, dict[str, dict]] | None = None
     i = 0
     while i < len(body):
         nl = body.find(b"\n", i)
@@ -63,12 +64,18 @@ def parse_upload(body: bytes) -> tuple[dict[str, bytes], dict[str, dict] | None]
             raise SnapshotError(f"part {name} cut short")
         i = nl + 1 + size_n
         if name == "listing":
-            listing = {}
-            for line in data.decode().splitlines():
+            listing = {ANKI: {}}
+            for line in data.decode("utf-8", "replace").splitlines():
                 if not line:
                     continue
-                n, kind, sz = (line.split("\t") + ["0"])[:3]
-                listing[n] = {"isDirectory": kind == "d", "size": int(sz or 0)}
+                rel, kind, sz = (line.split("\t") + ["0", "0"])[:3]
+                rel = rel.strip("/")
+                if not rel or ".." in rel.split("/"):
+                    continue
+                folder, _, n = (ANKI + "/" + rel).rpartition("/")
+                listing.setdefault(folder, {})[n] = {"isDirectory": kind == "d", "size": int(sz or 0)}
+                if kind == "d":
+                    listing.setdefault(folder + "/" + n, {})
         elif "/" in name or name.startswith(".") or not name:
             raise SnapshotError(f"bad file name {name!r}")
         else:
@@ -87,9 +94,9 @@ class SnapshotDevice:
 
     # ---- read (pull)
     def listdir(self, path: str) -> dict[str, dict] | None:
-        if path == ANKI:
-            return self.snap.listing
-        return None  # deeper folders are not sent: wifi._push then sends an image again
+        if self.snap.listing is None:
+            return None
+        return self.snap.listing.get(path.rstrip("/"))  # None: no such folder
 
     def download(self, path: str) -> bytes:
         name = path[len(ANKI) + 1:] if path.startswith(ANKI + "/") else None
@@ -119,7 +126,7 @@ class SnapshotDevice:
 
 
 class PlanUploader:
-    """wifi.Uploader for the push: every upload is a step."""
+    """Stands in for wifi.Uploader in the push: every upload is a step."""
     fast = False  # the reader replaces files itself: nothing is removed before it is sent again
 
     def __init__(self, dev: SnapshotDevice):
@@ -222,18 +229,29 @@ def make_plan(dev: SnapshotDevice, root: str, data_dir: str) -> dict:
     dev.plan = builder
     before = wifi._load_manifest(root)
     manifest = LoggedManifest(before, builder)
-    saved = (wifi.Uploader, wifi._keep_only, wifi._remove_folder)
-    wifi.Uploader, wifi._keep_only, wifi._remove_folder = PlanUploader, _keep_only, _remove_folder
+    # _push asks the reader for these two through module functions, not the device.
+    saved = (wifi._keep_only, wifi._remove_folder)
+    wifi._keep_only, wifi._remove_folder = _keep_only, _remove_folder
     try:
         sent = wifi._push(dev, root, manifest, PlanUploader(dev), lambda _t: None, lambda: False)
     finally:
-        wifi.Uploader, wifi._keep_only, wifi._remove_folder = saved
+        wifi._keep_only, wifi._remove_folder = saved
     wifi._save_manifest(root, dict(manifest))
     with open(os.path.join(pdir, "steps.json"), "w", encoding="utf-8") as f:
         json.dump(builder.steps, f)
     with open(os.path.join(pdir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump({"before": before, "changes": manifest.changes}, f)
-    cur = {"id": plan_id, "count": len(builder.steps), "sent": sent, "done": None}
+    # The step that writes the new export.json: a reader holding that export has done it.
+    export_step = next((i for i, st in enumerate(builder.steps) if st[0] == "P" and st[1] == wifi.EXPORT), None)
+    export_id = None
+    if export_step is not None:
+        try:
+            with open(builder.steps[export_step][3], encoding="utf-8") as f:
+                export_id = json.load(f).get("export_id")
+        except (OSError, ValueError):
+            export_step = None
+    cur = {"id": plan_id, "count": len(builder.steps), "sent": sent, "done": None,
+           "export_step": export_step, "export_id": export_id}
     _write_current(data_dir, cur)
     for old in os.listdir(_plans_dir(data_dir)):  # only the current plan is kept
         if old not in (plan_id, "current.json"):
@@ -266,6 +284,15 @@ def settle(data_dir: str, root: str, snap: Snapshot) -> int | None:
     if not cur or cur.get("done") == cur.get("count"):
         return None
     done = snap.done if snap.plan == cur["id"] else (cur.get("done") or 0)
+    # The reader saves its progress every few steps: a reader that already holds the
+    # plan's new export.json (written near the end) finished every step up to it.
+    if cur.get("export_step") is not None and cur.get("export_id"):
+        try:
+            there = json.loads(snap.files.get("export.json") or b"null") or {}
+        except ValueError:
+            there = {}
+        if there.get("export_id") == cur["export_id"]:
+            done = max(int(done), cur["export_step"] + 1)
     done = max(0, min(int(done), cur["count"]))
     if done < cur["count"]:
         with open(os.path.join(_plans_dir(data_dir), cur["id"], "manifest.json"), encoding="utf-8") as f:
@@ -292,8 +319,7 @@ def step_lines(steps: list, start: int, count: int) -> str:
         if s[0] == "P":
             out.append(f"P\t{s[1]}\t{s[2]}")
         elif s[0] == "K":
-            out.append(f"K\t{s[1]}\t{len(s[2])}")
-            out.extend(s[2])
+            out.append(f"K\t{s[1]}\t{len(s[2])}")  # the names: GET .../file/<step>
         else:
             out.append(f"{s[0]}\t{s[1]}")
     return "".join(line + "\n" for line in out)
