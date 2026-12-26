@@ -1,4 +1,4 @@
-"""The reader's API (PROTOCOL.md), plain HTTP on localhost: Caddy in front adds HTTPS.
+"""The reader's API (PROTOCOL.md), plain HTTP on localhost: Tailscale Funnel in front adds HTTPS.
 Standard library only; one sync runs at a time, in a thread."""
 
 from __future__ import annotations

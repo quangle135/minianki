@@ -4,7 +4,7 @@ against the bridge and Anki's sync server standing in for AnkiWeb.
     SIM_BIN=firmware/.pio/build/simulator_x3/program QT_QPA_PLATFORM=offscreen \\
         python bridge/tests/test_sim_sync.py
 
-The simulator's own client fetches plain http, so the bridge is reached without Caddy.
+The simulator's own client fetches plain http, so the bridge is reached without Tailscale Funnel.
 Checks: a reader with decks syncs (its answers, all four ratings, reach "desktop"; a
 desktop edit reaches the reader, whose files then match the bridge's export); a
 reader with no decks yet gets them; a missing bridge file says how to add one.

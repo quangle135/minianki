@@ -1,6 +1,7 @@
-# The bridge and Caddy (HTTPS with a free Let's Encrypt certificate).
-# In bridge/.env:  BRIDGE_DOMAIN=yourname.duckdns.org
+# The bridge on a Raspberry Pi (or any Linux computer at home). Tailscale Funnel, on
+# the Pi itself, gives it a public HTTPS address (bridge/README.md):
 #   docker compose up -d --build
+#   sudo tailscale funnel --bg 8080
 services:
   bridge:
     build:
@@ -14,22 +15,5 @@ services:
       - /tmp:size=1g
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: 2g
-    # Not published: only Caddy reaches it.
-    expose: ["8080"]
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    ports: ["80:80", "443:443"]
-    environment:
-      BRIDGE_DOMAIN: ${BRIDGE_DOMAIN:?set BRIDGE_DOMAIN in bridge/.env}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on: [bridge]
-
-volumes:
-  caddy_data:
-  caddy_config:
+    # This computer only: Funnel forwards to it. Never 0.0.0.0, it is plain HTTP.
+    ports: ["127.0.0.1:8080:8080"]

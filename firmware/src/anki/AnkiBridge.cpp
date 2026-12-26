@@ -21,8 +21,8 @@
 namespace anki::bridge {
 namespace {
 
-// Let's Encrypt's RSA root (bridge/Caddyfile asks for an RSA certificate, whose
-// chain ends here). SHA-256 96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6.
+// ISRG Root X1: Let's Encrypt's default chains, RSA and ECDSA (Tailscale Funnel's), end
+// here. SHA-256 96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6.
 const char ISRG_ROOT_X1[] =
     "-----BEGIN CERTIFICATE-----\n"
     "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw\n"

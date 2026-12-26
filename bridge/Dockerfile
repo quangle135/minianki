@@ -1,6 +1,6 @@
 # miniAnki bridge. Build from the repository root:
 #   docker build -f bridge/Dockerfile -t minianki-bridge .
-# Works on x86-64 and ARM (Oracle Cloud's free Ampere servers).
+# Works on x86-64 and 64-bit ARM (Raspberry Pi).
 
 # The scheduler (ankicore) as a Linux library, for the add-on's merge and export.
 FROM rust:1-slim-trixie AS hostlib

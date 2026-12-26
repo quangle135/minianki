@@ -56,7 +56,8 @@ Use the firmware and the add-on of the same release (the add-on checks it when i
 ### Sync with AnkiWeb, no computer
 
 The reader can also sync through AnkiWeb, so its reviews reach your phone and desktop, and their changes reach the reader.
-It goes through a bridge: a small server that you run for yourself, for example on a free cloud server.
+It goes through a bridge: a small server that you run for yourself, on a Raspberry Pi at home. It also works
+when you are away from home.
 
 1. Set up the bridge once, choose your decks there, and put its `minianki-bridge.txt` in the top folder of the SD
    card. [bridge/README.md](bridge/README.md) has every step.
